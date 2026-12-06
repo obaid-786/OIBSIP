@@ -7,14 +7,6 @@ import os
 
 app = create_app()
 
-socketio.init_app(
-    app,
-    async_mode='gevent',
-    cors_allowed_origins=[
-        "https://oibsip-pearl.vercel.app"   # exact origin, no trailing slash
-    ],
-)
-
 with app.app_context():
     db.create_all()
 
