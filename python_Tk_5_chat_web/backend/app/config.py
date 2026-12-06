@@ -15,6 +15,6 @@ class Config:
 
     # Session cookie settings
     SESSION_COOKIE_HTTPONLY = True
-    SESSION_COOKIE_SAMESITE = "Lax"
-    SESSION_COOKIE_SECURE = False  # set True behind HTTPS in production
+    SESSION_COOKIE_SAMESITE = "None"  #  THE FIX: Allow cross-site cookies and force HTTPS
+    SESSION_COOKIE_SECURE = True
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
