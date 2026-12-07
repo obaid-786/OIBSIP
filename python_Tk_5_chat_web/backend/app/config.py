@@ -1,15 +1,23 @@
 import os
 from datetime import timedelta
-from sqlalchemy.pool import NullPool
 
-# 1. Fetch the Database URL from the environment (Render)
+# 1. Read the database URL from the environment (Render), SQLite locally
 _db_url = os.environ.get("DATABASE_URL", "sqlite:///chat.db")
 
-# 2. Force psycopg2 driver if Supabase provides a standard postgres URL
+# 2. Force the psycopg2 driver for any Postgres URL
 if _db_url.startswith("postgres://"):
     _db_url = _db_url.replace("postgres://", "postgresql+psycopg2://", 1)
 elif _db_url.startswith("postgresql://"):
     _db_url = _db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+
+# 3. Engine options: small pool for Supabase free tier, nothing special for SQLite
+_engine_options = {"pool_pre_ping": True}
+if _db_url.startswith("postgresql"):
+    _engine_options.update(
+        pool_size=5,
+        max_overflow=5,
+        pool_recycle=280,
+    )
 
 
 class Config:
@@ -17,21 +25,16 @@ class Config:
         "SECRET_KEY", "dev-secret-key-change-me-in-production"
     )
 
-    # Database Settings
+    # Database
     SQLALCHEMY_DATABASE_URI = _db_url
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    
-    # Engine options for Supabase free tier
-    SQLALCHEMY_ENGINE_OPTIONS = {
-        "pool_pre_ping": True,
-        "poolclass": NullPool, # Prevents connection exhaustion on Supabase
-    }
+    SQLALCHEMY_ENGINE_OPTIONS = _engine_options
 
     # Frontend URL for CORS
     FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 
-    # Session Cookie Settings (Crucial for Vercel <-> Render)
+    # Session cookie settings (Vercel <-> Render, cross-site)
     SESSION_COOKIE_HTTPONLY = True
-    SESSION_COOKIE_SAMESITE = "None"  # Allows cross-site cookies
-    SESSION_COOKIE_SECURE = True      # Required when SameSite is None
+    SESSION_COOKIE_SAMESITE = "None"
+    SESSION_COOKIE_SECURE = True
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
