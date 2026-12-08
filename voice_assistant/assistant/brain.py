@@ -1,0 +1,161 @@
+"""Turn a sentence into {reply, intent, action}. No microphone or speaker code here."""
+
+import hmac
+import logging
+import os
+import time
+from urllib.parse import quote_plus
+
+from .config import CONFIG
+from .intent_parser import normalize, parse
+from .skills import calculator, email_skill, qa, time_date, weather
+
+log = logging.getLogger("assistant")
+HELP = (
+    "I can tell the time and date, check weather, set reminders, send email, search the web, "
+    "play YouTube, do maths and answer questions."
+)
+YES = {"yes", "yes send it", "send it", "send", "yeah", "yep", "confirm", "ok send it"}
+NO = {"no", "cancel", "dont send", "do not send", "no dont send it", "stop"}
+_attempts = []  # timestamps of email attempts, for rate limiting
+
+
+def respond(reply, intent, action=None):
+    return {"reply": reply, "intent": intent, "action": action}
+
+
+def human_duration(seconds):
+    parts = []
+    for size, name in ((3600, "hour"), (60, "minute"), (1, "second")):
+        count, seconds = divmod(seconds, size)
+        if count:
+            parts.append(f"{count} {name}{'s' if count > 1 else ''}")
+    return " and ".join(parts)
+
+
+def _confirm_email(pending, passcode, trusted):
+    """Send a confirmed email. 'trusted' is True only for the local desktop app."""
+    to = str(pending.get("to", ""))
+    body = str(pending.get("body", ""))[:2000]
+    subject = str(pending.get("subject", ""))[:150].replace("\n", " ").replace("\r", " ")
+    if not email_skill.ADDRESS.match(to) or not body:
+        return respond("That email is incomplete, so I didn't send it.", "send_email")
+    if not email_skill.allowed(to):
+        return respond("That recipient isn't on the allowed list.", "send_email")
+    if not trusted:
+        expected = os.getenv("APP_PASSCODE", "")
+        if not expected:
+            return respond(
+                "Email is disabled on this website until an access passcode is set.", "send_email"
+            )
+        now = time.time()
+        _attempts[:] = [t for t in _attempts if now - t < 3600]
+        if len(_attempts) >= 10:
+            return respond("The hourly email limit is reached. Try again later.", "send_email")
+        _attempts.append(now)
+        if not hmac.compare_digest(str(passcode or "").encode(), expected.encode()):
+            return respond(
+                "Wrong or missing passcode. Enter it in Settings, then ask again.", "send_email"
+            )
+    _, message = email_skill.send_email(to, subject or "Message from Nova", body)
+    return respond(message, "send_email")
+
+
+def _custom(text):
+    said = normalize(text)
+    for command in CONFIG.get("commands", []):
+        if isinstance(command, dict) and said and normalize(str(command.get("phrase", ""))) == said:
+            return command
+    return None
+
+
+def handle(
+    text, timezone="Asia/Kolkata", pending=None, passcode="", history=(), trusted=False, _depth=0
+):
+    text = (text or "").strip()[:500]
+    if pending:
+        said = normalize(text)
+        if said in YES:
+            return _confirm_email(pending, passcode, trusted)
+        if said in NO:
+            return respond("Okay, I cancelled the email.", "send_email")
+        # Anything else drops the draft and is treated as a new request.
+
+    command = _custom(text)
+    if command and _depth == 0:
+        action, target = command.get("action"), str(command.get("target", ""))
+        if action == "speak":
+            return respond(target, "custom")
+        if action == "open_url" and target.startswith(("https://", "http://")):
+            return respond(
+                f"Opening {command['phrase'].replace('open ', '')}.",
+                "custom",
+                {"type": "open_url", "url": target},
+            )
+        if action == "run_skill":
+            return handle(target, timezone, None, passcode, history, trusted, _depth + 1)
+        return respond("That custom command is not configured correctly.", "custom")
+
+    intent, slots = parse(text)
+
+    if intent == "greet":
+        hour = time_date.now(timezone).hour
+        part = "morning" if hour < 12 else "afternoon" if hour < 17 else "evening"
+        return respond(f"Good {part}! How can I help?", intent)
+    if intent == "help":
+        return respond(HELP, intent)
+    if intent == "get_time":
+        return respond(time_date.time_reply(timezone), intent)
+    if intent == "get_date":
+        return respond(time_date.date_reply(timezone), intent)
+    if intent == "calculate":
+        return respond(calculator.calculate(slots["expression"]), intent)
+    if intent == "get_weather":
+        city = slots["city"] or CONFIG.get("home_city", "Mumbai")
+        return respond(weather.get_weather(city), intent)
+    if intent in ("web_search", "youtube"):
+        base = (
+            "https://www.youtube.com/results?search_query="
+            if intent == "youtube"
+            else "https://www.google.com/search?q="
+        )
+        where = "YouTube" if intent == "youtube" else "the web"
+        return respond(
+            f"Searching {where} for {slots['query']}.",
+            intent,
+            {"type": "open_url", "url": base + quote_plus(slots["query"])},
+        )
+    if intent == "set_reminder":
+        seconds = slots["seconds"]
+        if not 0 < seconds <= 86400:
+            return respond(
+                "Tell me a time up to 24 hours, like: remind me in 10 minutes to " "stretch.",
+                intent,
+            )
+        message = slots["message"] or "your timer is up"
+        about = f" to {slots['message']}" if slots["message"] else ""
+        return respond(
+            f"Okay, I'll remind you in {human_duration(seconds)}{about}.",
+            intent,
+            {"type": "reminder", "seconds": seconds, "message": message},
+        )
+    if intent == "cancel_reminders":
+        return respond("All reminders are cancelled.", intent, {"type": "cancel_reminders"})
+    if intent == "send_email":
+        to = email_skill.resolve_recipient(slots["to"])
+        if not to:
+            return respond(
+                "Who should I email? Say: email test at example dot com saying hello.", intent
+            )
+        if not slots["body"]:
+            return respond("What should it say? Add the word saying, then your message.", intent)
+        draft = {"to": to, "subject": slots["subject"], "body": slots["body"]}
+        return respond(
+            f"Send an email to {to} saying: {slots['body']}. Should I send it?",
+            intent,
+            {"type": "confirm_email", "email": draft},
+        )
+    if intent == "ask_question":
+        return respond(qa.answer(slots["question"], history), intent)
+
+    return respond(qa.llm_answer(text, history) or "I'm not sure how to help with that.", "unknown")

@@ -1,0 +1,21 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0f1220; color: #eef0ff; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 640px; margin: auto; min-height: 100dvh; padding: 16px;
+       display: flex; flex-direction: column; gap: 12px; }
+header { text-align: center; } h1 { margin: 0; } header p { margin: 0; color: #a5abd0; }
+#chat { flex: 1; min-height: 240px; max-height: 55dvh; overflow-y: auto;
+        display: flex; flex-direction: column; gap: 8px; }
+.msg { padding: 10px 14px; border-radius: 14px; max-width: 85%; overflow-wrap: anywhere; }
+.user { align-self: flex-end; background: #4f5bd5; } .nova { background: #1d2238; }
+.msg a { color: #9fc2ff; }
+#mic { align-self: center; width: 80px; height: 80px; border-radius: 50%; border: 0;
+       font-size: 32px; background: #4f5bd5; cursor: pointer; }
+#mic.on { background: #d94f6b; animation: pulse 1.2s infinite; }
+#mic:disabled { opacity: .4; }
+@keyframes pulse { 50% { transform: scale(1.08); } }
+form { display: flex; gap: 8px; }
+input:not([type=checkbox]) { flex: 1; min-width: 0; padding: 10px; border-radius: 10px;
+       border: 1px solid #343b60; background: #171b2e; color: inherit; font: inherit; }
+form button { padding: 0 18px; border: 0; border-radius: 10px; background: #4f5bd5; color: #fff; }
+details { color: #a5abd0; font-size: 14px; } label { display: block; margin: 8px 0; }
