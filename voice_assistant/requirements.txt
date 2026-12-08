@@ -1,13 +1,5 @@
-# --- Core voice I/O ---
-SpeechRecognition==3.10.4      # mic capture + Google Web Speech API transcription
-pyttsx3==2.90                  # offline text-to-speech (uses OS voices)
-PyAudio==0.2.14                # microphone backend required by SpeechRecognition
-
-# --- Networking (weather + QA APIs) ---
-requests==2.32.3               # HTTP calls to OpenWeatherMap / DuckDuckGo / Wikipedia
-
-# --- Secrets ---
-python-dotenv==1.0.1           # load API keys from .env into os.environ
-
-# --- NLU (used from CP3 onward, installed now so env is complete) ---
-nltk==3.9.1                    # tokenize + lemmatize for intent parsing
+flask>=3.0,<4
+gunicorn>=22
+requests>=2.31,<3
+python-dotenv>=1.0
+tzdata>=2024.1

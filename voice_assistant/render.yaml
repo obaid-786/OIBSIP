@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: nova-voice-assistant
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 60
+    healthCheckPath: /health
+    envVars:
+      - key: WEATHER_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: EMAIL_USER
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: APP_PASSCODE
+        sync: false
+      - key: EMAIL_ALLOWED_RECIPIENTS
+        sync: false
