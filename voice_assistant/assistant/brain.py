@@ -102,6 +102,14 @@ def handle(
         hour = time_date.now(timezone).hour
         part = "morning" if hour < 12 else "afternoon" if hour < 17 else "evening"
         return respond(f"Good {part}! How can I help?", intent)
+    if intent == "smalltalk":
+        replies = {
+            "how_are_you": "I'm doing great, thanks for asking! How can I help?",
+            "thanks": "You're welcome!",
+            "bye": "Goodbye! Talk to you soon.",
+            "name": "I'm Nova, your voice assistant.",
+        }
+        return respond(replies[slots["kind"]], intent)
     if intent == "help":
         return respond(HELP, intent)
     if intent == "get_time":

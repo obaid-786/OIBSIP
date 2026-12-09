@@ -7,7 +7,7 @@
 | Web search, YouTube | `assistant/brain.py` |
 | Speech input and spoken replies | `static/app.js`, `desktop.py` |
 | Speech error handling | `static/app.js`, `desktop.py` |
-| 1. Intent and slot parsing | `assistant/intent_parser.py` |
+| 1. Intent and slot parsing | `assistant/intent_parser.py` (regex rules) + `assistant/nlu_nltk.py` (NLTK tokenizer and stemmer fallback) |
 | 2. Email with spoken confirmation | `assistant/skills/email_skill.py`, `brain.py` |
 | 3. Timed reminders | `static/app.js`, `desktop.py` |
 | 4. Live weather | `assistant/skills/weather.py` |

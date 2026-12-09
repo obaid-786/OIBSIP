@@ -104,3 +104,41 @@ def test_brevo_used_when_configured(monkeypatch):
     with patch.object(email_skill.requests, "post", return_value=fake()) as post:
         assert email_skill.send_email("a@b.com", "s", "b")[0]
     assert "api.brevo.com" in post.call_args.args[0]
+
+
+@pytest.mark.parametrize(
+    "phrase,result",
+    [
+        ("add 5 + 10", 15),
+        ("Add 5 and 10.", 15),
+        ("add 5 to 10", 15),
+        ("5 + 10", 15),
+        ("what is 5 plus 10", 15),
+        ("sum of 5 and 10", 15),
+        ("subtract 3 from 10", 7),
+        ("multiply 4 by 5", 20),
+        ("divide 10 by 2", 5),
+        ("what is 20 percent of 500", 100),
+    ],
+)
+def test_spoken_maths(phrase, result):
+    assert brain.handle(phrase)["reply"].rstrip(".") == f"The answer is {result}"
+
+
+def test_add_without_numbers_is_not_maths():
+    assert brain.parse("add milk to my list")[0] != "calculate"
+
+
+@pytest.mark.parametrize(
+    "phrase,word",
+    [
+        ("hello how r u", "great"),
+        ("how are you", "great"),
+        ("Hey Nova, what's up", "great"),
+        ("thank you", "welcome"),
+        ("bye", "Goodbye"),
+        ("what is your name", "Nova"),
+    ],
+)
+def test_small_talk(phrase, word):
+    assert word in brain.handle(phrase)["reply"]
