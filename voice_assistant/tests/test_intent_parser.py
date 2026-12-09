@@ -86,3 +86,18 @@ def test_slots():
 def test_durations():
     assert parse_duration("in 1 hour and 30 minutes")[0] == 5400
     assert parse_duration("an hour")[0] == 3600
+
+
+@pytest.mark.parametrize(
+    "phrase,intent",
+    [
+        ("do you happen to know the hour", "get_time"),
+        ("is it going to be sunny in Jaipur", "get_weather"),
+        ("should I carry an umbrella", "get_weather"),
+        ("which day of the month is it", "get_date"),
+        ("i would like to forget my timer", "cancel_reminders"),
+        ("purple elephant", "unknown"),
+    ],
+)
+def test_nltk_fallback(phrase, intent):
+    assert parse(phrase)[0] == intent

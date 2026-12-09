@@ -2,6 +2,8 @@
 
 import re
 
+from . import nlu_nltk
+
 WORDS = {
     "a": 1,
     "an": 1,
@@ -82,6 +84,29 @@ def _email_slots(text):
     return {"to": to, "subject": subject, "body": body}
 
 
+def math_expression(low):
+    """Return an arithmetic expression for phrases like 'add 5 and 10', else None."""
+    n = r"(-?\d+(?:\.\d+)?)"
+    for pattern, template in (
+        (rf"add {n} (?:and|to|with|\+|plus) {n}", "{0} + {1}"),
+        (rf"(?:the )?sum of {n} and {n}", "{0} + {1}"),
+        (rf"subtract {n} from {n}", "{1} - {0}"),
+        (rf"subtract {n} (?:and|-|minus) {n}", "{0} - {1}"),
+        (rf"multiply {n} (?:by|and|with|x|\*|times) {n}", "{0} * {1}"),
+        (rf"divide {n} (?:by|/) {n}", "{0} / {1}"),
+    ):
+        match = re.fullmatch(rf"(?:what(?:'s| is) )?{pattern}", low)
+        if match:
+            return template.format(*match.groups())
+    # Anything else: strip the lead-in, then require only numbers and operators.
+    expr = re.sub(r"^(?:calculate|compute|solve|add|what(?:'s| is)|how much is)\s+", "", low)
+    operator = r"(?:\+|-|\*|/|x|×|÷|\^|plus|minus|times|multiplied by|divided by|percent of|% of)"
+    number = r"\(*\s*-?\d+(?:\.\d+)?\s*\)*"
+    if re.fullmatch(rf"{number}(?:\s*{operator}\s*{number})+", expr):
+        return expr
+    return None
+
+
 def parse(transcript):
     """Return (intent, slots)."""
     text = clean(transcript)
@@ -93,7 +118,20 @@ def parse(transcript):
 
     if not low:
         return "greet", {}
-    if re.fullmatch(r"(hi|hello|hey|namaste|good (morning|afternoon|evening))( there| nova)?", low):
+    if re.search(
+        r"\bhow (are|r) (you|u|ya)\b|\bhow('s| is) it going\b|\bwhat'?s up\b|\bhow do you do\b", low
+    ):
+        return "smalltalk", {"kind": "how_are_you"}
+    if re.fullmatch(r"(thanks|thank you|thank u|thx|cheers)( a lot| so much| nova)?", low):
+        return "smalltalk", {"kind": "thanks"}
+    if re.fullmatch(r"(bye|goodbye|good night|see you|see ya)( nova)?", low):
+        return "smalltalk", {"kind": "bye"}
+    if re.fullmatch(r"(who are you|what is your name|what's your name|your name)", low):
+        return "smalltalk", {"kind": "name"}
+    if re.fullmatch(
+        r"(hi|hello|hey|namaste|good (morning|afternoon|evening))( there| nova| everyone| friend)?",
+        low,
+    ):
         return "greet", {}
     if re.fullmatch(r"(help|what can you do|what are your (features|skills))", low):
         return "help", {}
@@ -139,20 +177,18 @@ def parse(transcript):
     )
     if match:
         return "web_search", {"query": text[match.start(1) :]}
-    match = re.match(
-        r"(?:calculate|compute|what(?:'s| is))\s+([\d .+\-*/x×÷()^%]*"
-        r"(?:(?:plus|minus|times|multiplied by|divided by|percent of)[\d .()]*)*)$",
-        low,
-    )
-    if match and re.search(
-        r"\d.*(\+|-|\*|/|x|×|÷|\^|%|plus|minus|times|multiplied|divided|percent).*\d",
-        match.group(1),
-    ):
-        return "calculate", {"expression": match.group(1)}
+    expression = math_expression(low)
+    if expression:
+        return "calculate", {"expression": expression}
+    if re.match(r"(do|does|did|is|are|can|which|should|will|would)\b", low):
+        guess = nlu_nltk.classify(text)
+        if guess:
+            return guess
     if re.match(
         r"(who|what|when|where|why|how|which|is|are|can|does|do|did|tell me about|"
         r"explain|define)\b",
         low,
     ):
         return "ask_question", {"question": text}
-    return "unknown", {"text": text}
+    guess = nlu_nltk.classify(text)  # NLTK fallback for phrasings the rules miss
+    return guess if guess else ("unknown", {"text": text})
