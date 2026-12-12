@@ -1,4 +1,4 @@
-import { MessageSquare } from 'lucide-react'
+import { Hash, MessageSquare } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -30,20 +30,17 @@ export default function Chat() {
     currentRoomIdRef.current = currentRoom?.id ?? null
   }, [currentRoom])
 
-  const loadRooms = useCallback(async (autoSelect = false) => {
+  // Loads the user's rooms. It never opens a room by itself: it only
+  // refreshes the open room's data (or closes it if you left that room).
+  const loadRooms = useCallback(async () => {
     try {
       const res = await api.get('/api/rooms')
       const joined = res.data.rooms.filter((r) => r.joined)
       setRooms(joined)
-      if (autoSelect) {
-        setCurrentRoom((prev) => {
-          if (prev && joined.some((r) => r.id === prev.id)) {
-            const fresh = joined.find((r) => r.id === prev.id)
-            return fresh
-          }
-          return joined[0] || null
-        })
-      }
+      setCurrentRoom((prev) => {
+        if (!prev) return null
+        return joined.find((r) => r.id === prev.id) || null
+      })
     } catch (e) {
       // ignore
     } finally {
@@ -52,7 +49,7 @@ export default function Chat() {
   }, [])
 
   useEffect(() => {
-    loadRooms(true)
+    loadRooms()
   }, [loadRooms])
 
   // Join the Socket.IO group for the active room (and re-join on reconnect)
@@ -141,7 +138,7 @@ export default function Chat() {
   }
 
   const handleRoomJoined = async (room) => {
-    await loadRooms(false)
+    await loadRooms()
     setCurrentRoom(room)
   }
 
@@ -179,7 +176,11 @@ export default function Chat() {
             <MessageInput onSend={handleSend} disabled={!connected} />
           </>
         ) : (
-          <EmptyState onCreate={() => setModalOpen(true)} />
+          <EmptyState
+            rooms={rooms}
+            onSelectRoom={setCurrentRoom}
+            onCreate={() => setModalOpen(true)}
+          />
         )}
       </main>
 
@@ -192,17 +193,42 @@ export default function Chat() {
   )
 }
 
-function EmptyState({ onCreate }) {
+function EmptyState({ rooms, onSelectRoom, onCreate }) {
+  const hasRooms = rooms.length > 0
+
   return (
     <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
       <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center mb-5">
         <MessageSquare className="w-8 h-8 text-slate-500" />
       </div>
-      <h2 className="text-xl font-semibold text-slate-100">No rooms yet</h2>
+      <h2 className="text-xl font-semibold text-slate-100">
+        {hasRooms ? 'Select a room to start chatting' : 'No rooms yet'}
+      </h2>
       <p className="text-sm text-slate-500 mt-1 max-w-sm">
-        Create a room or join an existing one to start chatting with others in
-        real time.
+        {hasRooms
+          ? 'Pick a room, or create or join a new one.'
+          : 'Create a room or join an existing one to start chatting with others in real time.'}
       </p>
+
+      {/* The sidebar is hidden on mobile, so list the rooms here instead */}
+      {hasRooms && (
+        <div className="md:hidden mt-5 w-full max-w-sm space-y-1.5">
+          {rooms.map((room) => (
+            <button
+              key={room.id}
+              onClick={() => onSelectRoom(room)}
+              className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg bg-slate-800/70 hover:bg-slate-800 text-sm text-slate-200 transition"
+            >
+              <Hash className="w-4 h-4 text-slate-500 shrink-0" />
+              <span className="truncate flex-1 text-left">{room.name}</span>
+              <span className="text-[10px] text-slate-500 shrink-0">
+                {room.member_count}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <button
         onClick={onCreate}
         className="mt-5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition"
