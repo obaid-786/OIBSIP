@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova Voice Assistant</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <header><h1>Nova</h1><p id="status" role="status">Tap the mic or type</p></header>
+  <section id="chat" aria-live="polite"></section>
+  <button id="mic" aria-label="Start listening">🎤</button>
+  <form id="form">
+    <input id="text" autocomplete="off" maxlength="500" placeholder="What's the weather in Pune?">
+    <button>Send</button>
+  </form>
+  <details>
+    <summary>Settings and privacy</summary>
+    <label><input type="checkbox" id="handsfree"> Hands-free (start commands with "Nova")</label>
+    <label><input type="checkbox" id="mute"> Mute voice replies</label>
+    <label>Email passcode <input type="password" id="passcode"></label>
+    <p>Your browser's speech service may send microphone audio to its vendor for transcription.
+    Text is sent to this server and, when needed, to weather, search, AI and email services.
+    Reminders stay in this browser and ring only while this page is open.</p>
+  </details>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

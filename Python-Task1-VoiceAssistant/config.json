@@ -1,0 +1,13 @@
+{
+  "home_city": "Mumbai",
+  "contacts": {
+    "test": "test@example.com"
+  },
+  "commands": [
+    {"phrase": "open youtube", "action": "open_url", "target": "https://youtube.com"},
+    {"phrase": "open github", "action": "open_url", "target": "https://github.com"},
+    {"phrase": "tell me a joke", "action": "speak", "target": "Why do programmers prefer dark mode? Because light attracts bugs."},
+    {"phrase": "who are you", "action": "speak", "target": "I'm Nova, your voice assistant."},
+    {"phrase": "good night", "action": "speak", "target": "Good night. Sleep well."}
+  ]
+}

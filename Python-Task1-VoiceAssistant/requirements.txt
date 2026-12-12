@@ -1,0 +1,6 @@
+flask>=3.0,<4
+gunicorn>=22
+requests>=2.31,<3
+python-dotenv>=1.0
+tzdata>=2024.1
+nltk>=3.8
