@@ -1,4 +1,4 @@
-import { Hash, LogOut, MessageSquare, Plus, Search } from 'lucide-react'
+import { Crown, Hash, LogOut, MessageSquare, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 
 export default function Sidebar({
@@ -105,6 +105,20 @@ export default function Sidebar({
           >
             <Hash className="w-4 h-4 text-slate-500 shrink-0" />
             <span className="truncate flex-1 text-left">{room.name}</span>
+            {room.is_admin && (
+              <Crown
+                className="w-3.5 h-3.5 text-amber-300 shrink-0"
+                title="You are the admin"
+              />
+            )}
+            {room.is_admin && room.pending_count > 0 && (
+              <span
+                title="Pending join requests"
+                className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-semibold flex items-center justify-center shrink-0"
+              >
+                {room.pending_count}
+              </span>
+            )}
             <span className="text-[10px] text-slate-500 shrink-0">
               {room.member_count}
             </span>
