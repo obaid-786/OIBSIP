@@ -61,6 +61,34 @@ def _confirm_email(pending, passcode, trusted):
     return respond(message, "send_email")
 
 
+def _answer(text):
+    """Classify a reply to 'Should I send it?' as 'yes', 'no' or None."""
+    said = normalize(text)
+    words = said.split()
+    if not words:
+        return None
+    if (
+        words[0] in ("no", "nope", "nah", "cancel", "stop", "dont", "never", "negative")
+        or said.startswith(("do not", "never mind", "dont send", "wait"))
+        or "cancel" in words
+    ):
+        return "no"
+    if words[0] in (
+        "yes",
+        "yeah",
+        "yep",
+        "yup",
+        "sure",
+        "ok",
+        "okay",
+        "confirm",
+        "send",
+        "affirmative",
+    ) or said.startswith(("go ahead", "do it", "please send")):
+        return "yes"
+    return None
+
+
 def _email_step(draft):
     """Ask for whatever is still missing, or read the finished draft back for confirmation."""
     draft = {
@@ -119,12 +147,19 @@ def handle(
             draft["body"] = text
         return _email_step(draft)
     if pending:
-        said = normalize(text)
-        if said in YES:
+        answer = _answer(text)
+        if answer == "yes":
             return _confirm_email(pending, passcode, trusted)
-        if said in NO:
+        if answer == "no":
             return respond("Okay, I cancelled the email.", "send_email")
-        # Anything else drops the draft and is treated as a new request.
+        if len(text.split()) <= 3 and not parse(text)[0] in ("greet",):
+            # Probably a mumbled answer: keep the draft and ask again.
+            return respond(
+                "Please say yes to send the email, or no to cancel.",
+                "send_email",
+                {"type": "confirm_email", "email": pending},
+            )
+        # A longer, unrelated sentence drops the draft and is treated as a new request.
 
     command = _custom(text)
     if command and _depth == 0:
