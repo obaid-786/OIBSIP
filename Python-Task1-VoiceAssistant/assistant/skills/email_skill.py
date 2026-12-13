@@ -1,5 +1,6 @@
 """Brevo HTTPS API (works on free hosting) or Gmail SMTP (works on your own computer)."""
 
+import logging
 import os
 import re
 import smtplib
@@ -10,6 +11,7 @@ import requests
 from ..config import CONFIG
 from ..intent_parser import spoken_to_email
 
+log = logging.getLogger("assistant")
 ADDRESS = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$")
 
 
@@ -30,7 +32,7 @@ def allowed(address):
 def send_email(to, subject, body):
     """Return (ok, spoken_message). Secrets are never logged."""
     sender = os.getenv("EMAIL_USER")
-    brevo, password = os.getenv("BREVO_API_KEY"), os.getenv("EMAIL_PASS")
+    brevo, password = os.getenv("BREVO_API_KEY"), (os.getenv("EMAIL_PASS") or "").replace(" ", "")
     if not sender or not (brevo or password):
         return False, "Email isn't set up yet."
     try:
@@ -56,7 +58,9 @@ def send_email(to, subject, body):
                 smtp.login(sender, password)
                 smtp.send_message(message)
     except smtplib.SMTPAuthenticationError:
+        log.error("Email login rejected")
         return False, "Gmail rejected the login. Check your app password."
-    except (requests.RequestException, smtplib.SMTPException, OSError, ValueError):
+    except (requests.RequestException, smtplib.SMTPException, OSError, ValueError) as exc:
+        log.error("Email send failed (%s)", type(exc).__name__)
         return False, "I couldn't send the email."
     return True, "Your email has been sent."
