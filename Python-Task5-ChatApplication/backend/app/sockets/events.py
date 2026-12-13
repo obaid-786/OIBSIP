@@ -1,12 +1,34 @@
 from flask import request, session
 from flask_socketio import SocketIO, emit, join_room, leave_room
 
-from ..models import Message, RoomMember, User, db
+from ..models import STATUS_APPROVED, Message, RoomMember, User, db
 from ..utils.emoji import convert_emoji
 
 
 # In-memory presence map: sid -> {user_id, username, room_id}
 active_users: dict[str, dict] = {}
+
+
+def _is_approved_member(uid: int, room_id: int) -> bool:
+    membership = RoomMember.query.filter_by(user_id=uid, room_id=room_id).first()
+    return membership is not None and membership.status == STATUS_APPROVED
+
+
+def evict_user_from_room(socketio: SocketIO, user_id: int, room_id: int) -> None:
+    """Remove every live socket of `user_id` from the room's Socket.IO group.
+
+    Used when an admin kicks a member or deletes a room, so the user stops
+    receiving messages immediately instead of only after a reconnect.
+    """
+    for sid, info in list(active_users.items()):
+        if info.get("user_id") != user_id:
+            continue
+        if info.get("room_id") == room_id:
+            info["room_id"] = None
+        try:
+            socketio.server.leave_room(sid, f"room_{room_id}", namespace="/")
+        except Exception:  # noqa: BLE001 - socket may already be gone
+            pass
 
 
 def register_socket_events(socketio: SocketIO) -> None:
@@ -26,6 +48,8 @@ def register_socket_events(socketio: SocketIO) -> None:
             "username": user.username,
             "room_id": None,
         }
+        # Personal group, used for join requests, approvals, kicks, etc.
+        join_room(f"user_{user.id}")
         emit("connected", {"user_id": user.id, "username": user.username})
 
     @socketio.on("enter_room")
@@ -40,10 +64,7 @@ def register_socket_events(socketio: SocketIO) -> None:
         except (TypeError, ValueError, AttributeError):
             return
 
-        membership = RoomMember.query.filter_by(
-            user_id=uid, room_id=room_id
-        ).first()
-        if not membership:
+        if not _is_approved_member(uid, room_id):
             emit("error", {"error": "You are not a member of this room"})
             return
 
@@ -103,10 +124,7 @@ def register_socket_events(socketio: SocketIO) -> None:
             emit("error", {"error": "You are not currently inside this room"})
             return
 
-        membership = RoomMember.query.filter_by(
-            user_id=uid, room_id=room_id
-        ).first()
-        if not membership:
+        if not _is_approved_member(uid, room_id):
             emit("error", {"error": "You are not a member of this room"})
             return
 
