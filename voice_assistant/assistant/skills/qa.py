@@ -35,7 +35,9 @@ def llm_answer(question, history=()):
             "role": "system",
             "content": "You are Nova, a voice assistant. Answer in at most three short spoken "
             "sentences, plain text only. You cannot perform actions or see live data; "
-            "say so if asked. If unsure, say you are unsure.",
+            "say so if asked. Other parts of the app send email, set reminders and check weather; "
+            "never say you cannot send emails, instead tell the user to say: email NAME saying "
+            "MESSAGE. If unsure, say you are unsure.",
         }
     ]
     for turn in list(history)[-6:]:

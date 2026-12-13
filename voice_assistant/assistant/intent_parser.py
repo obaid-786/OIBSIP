@@ -118,16 +118,6 @@ def parse(transcript):
 
     if not low:
         return "greet", {}
-    if re.search(
-        r"\bhow (are|r) (you|u|ya)\b|\bhow('s| is) it going\b|\bwhat'?s up\b|\bhow do you do\b", low
-    ):
-        return "smalltalk", {"kind": "how_are_you"}
-    if re.fullmatch(r"(thanks|thank you|thank u|thx|cheers)( a lot| so much| nova)?", low):
-        return "smalltalk", {"kind": "thanks"}
-    if re.fullmatch(r"(bye|goodbye|good night|see you|see ya)( nova)?", low):
-        return "smalltalk", {"kind": "bye"}
-    if re.fullmatch(r"(who are you|what is your name|what's your name|your name)", low):
-        return "smalltalk", {"kind": "name"}
     if re.fullmatch(
         r"(hi|hello|hey|namaste|good (morning|afternoon|evening))( there| nova| everyone| friend)?",
         low,
@@ -135,8 +125,6 @@ def parse(transcript):
         return "greet", {}
     if re.fullmatch(r"(help|what can you do|what are your (features|skills))", low):
         return "help", {}
-    if re.search(r"\b(cancel|clear|delete|stop)\b.*\b(reminders?|timers?|alarms?)\b", low):
-        return "cancel_reminders", {}
     # Email and reminders go first: their message text may mention weather, time, etc.
     if re.match(r"(send|write|compose|draft)\b.*\be-?mail\b|e-?mail\b", low):
         return "send_email", _email_slots(text)
@@ -150,6 +138,18 @@ def parse(transcript):
         )
         message = re.sub(r"^\s*(to|that|for|about)\b", "", message, flags=re.I).strip(" ,")
         return "set_reminder", {"seconds": seconds, "message": message}
+    if re.search(r"\b(cancel|clear|delete|stop)\b.*\b(reminders?|timers?|alarms?)\b", low):
+        return "cancel_reminders", {}
+    if re.search(
+        r"\bhow (are|r) (you|u|ya)\b|\bhow('s| is) it going\b|\bwhat'?s up\b|\bhow do you do\b", low
+    ):
+        return "smalltalk", {"kind": "how_are_you"}
+    if re.fullmatch(r"(thanks|thank you|thank u|thx|cheers)( a lot| so much| nova)?", low):
+        return "smalltalk", {"kind": "thanks"}
+    if re.fullmatch(r"(bye|goodbye|good night|see you|see ya)( nova)?", low):
+        return "smalltalk", {"kind": "bye"}
+    if re.fullmatch(r"(who are you|what is your name|what's your name|your name)", low):
+        return "smalltalk", {"kind": "name"}
     if re.search(
         r"\b(weather|forecast|temperature|how (hot|cold) is it|is it raining)\b", low
     ) and not re.match(r"(search|google|youtube|play)\b", low):
