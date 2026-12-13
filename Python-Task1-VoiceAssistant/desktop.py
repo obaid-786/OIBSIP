@@ -76,7 +76,11 @@ def main():
         except Exception:
             result = brain.respond("Something went wrong.", "error")
         action = result["action"]
-        pending = action["email"] if action and action["type"] == "confirm_email" else None
+        pending = (
+            action["email"]
+            if action and action["type"] in ("confirm_email", "email_draft")
+            else None
+        )
         history = (
             history
             + [{"role": "user", "content": text}, {"role": "assistant", "content": result["reply"]}]

@@ -61,6 +61,34 @@ def _confirm_email(pending, passcode, trusted):
     return respond(message, "send_email")
 
 
+def _email_step(draft):
+    """Ask for whatever is still missing, or read the finished draft back for confirmation."""
+    draft = {
+        "to": draft.get("to", ""),
+        "subject": draft.get("subject", ""),
+        "body": draft.get("body", ""),
+    }
+    if not draft["to"]:
+        draft["stage"] = "need_to"
+        return respond(
+            "Who should I email? Say a contact name or the address.",
+            "send_email",
+            {"type": "email_draft", "email": draft},
+        )
+    if not draft["body"]:
+        draft["stage"] = "need_body"
+        return respond(
+            f"What should the email to {draft['to']} say?",
+            "send_email",
+            {"type": "email_draft", "email": draft},
+        )
+    return respond(
+        f"Send an email to {draft['to']} saying: {draft['body']}. Should I send it?",
+        "send_email",
+        {"type": "confirm_email", "email": draft},
+    )
+
+
 def _custom(text):
     said = normalize(text)
     for command in CONFIG.get("commands", []):
@@ -73,6 +101,23 @@ def handle(
     text, timezone="Asia/Kolkata", pending=None, passcode="", history=(), trusted=False, _depth=0
 ):
     text = (text or "").strip()[:500]
+    if pending and pending.get("stage") in ("need_to", "need_body"):
+        said = normalize(text)
+        if said in NO or said in ("never mind", "nevermind"):
+            return respond("Okay, I cancelled the email.", "send_email")
+        draft = {k: pending.get(k, "") for k in ("to", "subject", "body")}
+        if pending["stage"] == "need_to":
+            to = email_skill.resolve_recipient(text)
+            if not to:
+                return respond(
+                    "I didn't catch a valid address. Try a contact name, or say cancel.",
+                    "send_email",
+                    {"type": "email_draft", "email": pending},
+                )
+            draft["to"] = to
+        else:
+            draft["body"] = text
+        return _email_step(draft)
     if pending:
         said = normalize(text)
         if said in YES:
@@ -150,20 +195,13 @@ def handle(
     if intent == "cancel_reminders":
         return respond("All reminders are cancelled.", intent, {"type": "cancel_reminders"})
     if intent == "send_email":
-        to = email_skill.resolve_recipient(slots["to"])
-        if not to:
-            return respond(
-                "Who should I email? Say: email test at example dot com saying hello.", intent
-            )
-        if not slots["body"]:
-            return respond("What should it say? Add the word saying, then your message.", intent)
-        draft = {"to": to, "subject": slots["subject"], "body": slots["body"]}
-        return respond(
-            f"Send an email to {to} saying: {slots['body']}. Should I send it?",
-            intent,
-            {"type": "confirm_email", "email": draft},
-        )
+        to = email_skill.resolve_recipient(slots["to"]) or ""
+        return _email_step({"to": to, "subject": slots["subject"], "body": slots["body"]})
     if intent == "ask_question":
         return respond(qa.answer(slots["question"], history), intent)
+
+    lone_address = email_skill.resolve_recipient(text)
+    if lone_address:
+        return _email_step({"to": lone_address})
 
     return respond(qa.llm_answer(text, history) or "I'm not sure how to help with that.", "unknown")

@@ -64,7 +64,7 @@ async function ask(text) {
     });
     const data = await response.json();
     const action = data.action;
-    pending = action?.type === "confirm_email" ? action.email : null;
+    pending = ["confirm_email", "email_draft"].includes(action?.type) ? action.email : null;
     history = [...history, { role: "user", content: text },
                { role: "assistant", content: data.reply }].slice(-6);
     add(data.reply, "nova", action?.type === "open_url" ? action.url : null);
