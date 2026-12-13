@@ -269,3 +269,43 @@ def test_api_passes_token_and_exposes_only_client_id(monkeypatch):
         ).json
     assert "sent from your Gmail" in out["reply"]
     assert post.call_args.kwargs["headers"]["Authorization"] == "Bearer tok"
+
+
+def test_full_command_while_asked_for_recipient_starts_over():
+    first = brain.handle("write an email")
+    assert first["action"]["email"]["stage"] == "need_to"
+    out = brain.handle(
+        "Email ds8933144@gmail.com saying What is your bearing today?",
+        pending=first["action"]["email"],
+    )
+    assert out["action"]["type"] == "confirm_email"
+    assert out["action"]["email"]["to"] == "ds8933144@gmail.com"
+    assert out["action"]["email"]["body"] == "What is your bearing today"
+
+
+def test_full_command_while_asked_for_message_starts_over():
+    ask = brain.handle("email ds8933144@gmail.com")
+    assert ask["action"]["email"]["stage"] == "need_body"
+    out = brain.handle("email a@b.com saying hello", pending=ask["action"]["email"])
+    assert out["action"]["email"]["to"] == "a@b.com" and out["action"]["type"] == "confirm_email"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "ds8933144@gmail.com",
+        "Ds8933144@gmail.com.",
+        "ds8933144@gmail.com?",
+        "to ds8933144@gmail.com",
+        "it is Ds8933144@Gmail.com please",
+        "ds8933144 at the rate gmail dot com",
+        "ds8933144 at gmail dot com.",
+    ],
+)
+def test_recipient_is_found_in_many_forms(said):
+    assert email_skill.resolve_recipient(said) == "ds8933144@gmail.com"
+
+
+def test_bad_recipients_are_rejected():
+    for said in ("hello there", "ds8933144", "@gmail.com", ""):
+        assert email_skill.resolve_recipient(said) is None

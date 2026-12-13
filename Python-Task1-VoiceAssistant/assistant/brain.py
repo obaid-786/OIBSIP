@@ -162,6 +162,9 @@ def handle(
 ):
     text = (text or "").strip()[:500]
     if pending and pending.get("stage") in ("need_to", "need_body"):
+        if parse(text)[0] == "send_email":
+            pending = None  # a complete new email command replaces the unfinished draft
+    if pending and pending.get("stage") in ("need_to", "need_body"):
         said = normalize(text)
         if said in NO or said in ("never mind", "nevermind"):
             return respond("Okay, I cancelled the email.", "send_email")
