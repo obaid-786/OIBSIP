@@ -19,3 +19,8 @@ input:not([type=checkbox]) { flex: 1; min-width: 0; padding: 10px; border-radius
        border: 1px solid #343b60; background: #171b2e; color: inherit; font: inherit; }
 form button { padding: 0 18px; border: 0; border-radius: 10px; background: #4f5bd5; color: #fff; }
 details { color: #a5abd0; font-size: 14px; } label { display: block; margin: 8px 0; }
+
+#google-box { text-align: center; font-size: 14px; color: #a5abd0; }
+#google-signin { padding: 8px 14px; border-radius: 10px; border: 1px solid #343b60;
+                 background: #171b2e; color: #eef0ff; cursor: pointer; }
+#google-status { display: block; margin-top: 4px; }

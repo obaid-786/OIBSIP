@@ -1,5 +1,6 @@
 """Brevo HTTPS API (works on free hosting) or Gmail SMTP (works on your own computer)."""
 
+import base64
 import logging
 import os
 import re
@@ -64,3 +65,34 @@ def send_email(to, subject, body):
         log.error("Email send failed (%s)", type(exc).__name__)
         return False, "I couldn't send the email."
     return True, "Your email has been sent."
+
+
+def send_via_gmail(access_token, to, subject, body):
+    """Send as the signed-in Google user through the Gmail API. The token is never logged."""
+    message = EmailMessage()
+    message["To"], message["Subject"] = to, subject
+    message.set_content(body)
+    raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
+    try:
+        r = requests.post(
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+            headers={"Authorization": f"Bearer {access_token}"},
+            json={"raw": raw},
+            timeout=15,
+        )
+    except requests.RequestException as exc:
+        log.error("Gmail API request failed (%s)", type(exc).__name__)
+        return False, "I couldn't reach Gmail. Please try again."
+    if r.status_code == 401:
+        return False, "Your Google sign-in expired. Please sign in again."
+    if r.status_code == 403:
+        return (
+            False,
+            "Google didn't allow sending. Sign in again and tick the permission to send email.",
+        )
+    if r.status_code == 429:
+        return False, "Gmail says you are sending too fast. Try again later."
+    if r.status_code >= 400:
+        log.error("Gmail API returned %s", r.status_code)
+        return False, "Gmail couldn't send the email."
+    return True, "Your email has been sent from your Gmail account."

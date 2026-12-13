@@ -1,5 +1,6 @@
 """Turn a sentence into {reply, intent, action}. No microphone or speaker code here."""
 
+import hashlib
 import hmac
 import logging
 import os
@@ -17,6 +18,7 @@ HELP = (
 )
 YES = {"yes", "yes send it", "send it", "send", "yeah", "yep", "confirm", "ok send it"}
 NO = {"no", "cancel", "dont send", "do not send", "no dont send it", "stop"}
+_google_attempts = {}
 _attempts = []  # timestamps of email attempts, for rate limiting
 
 
@@ -33,20 +35,42 @@ def human_duration(seconds):
     return " and ".join(parts)
 
 
-def _confirm_email(pending, passcode, trusted):
+def _google_rate_limited(token):
+    """At most 10 emails per hour per signed-in session."""
+    key = hashlib.sha256(token.encode()).hexdigest()[:16]
+    now = time.time()
+    if len(_google_attempts) > 1000:
+        _google_attempts.clear()
+    recent = [t for t in _google_attempts.get(key, []) if now - t < 3600]
+    limited = len(recent) >= 10
+    if not limited:
+        recent.append(now)
+    _google_attempts[key] = recent
+    return limited
+
+
+def _confirm_email(pending, passcode, trusted, google_token=""):
     """Send a confirmed email. 'trusted' is True only for the local desktop app."""
     to = str(pending.get("to", ""))
     body = str(pending.get("body", ""))[:2000]
     subject = str(pending.get("subject", ""))[:150].replace("\n", " ").replace("\r", " ")
+    subject = subject or "Message from Nova"
     if not email_skill.ADDRESS.match(to) or not body:
         return respond("That email is incomplete, so I didn't send it.", "send_email")
+    if google_token and not trusted:
+        # A signed-in user sends from their own Gmail, so the owner's limits don't apply.
+        if _google_rate_limited(google_token):
+            return respond("The hourly email limit is reached. Try again later.", "send_email")
+        _, message = email_skill.send_via_gmail(google_token, to, subject, body)
+        return respond(message, "send_email")
     if not email_skill.allowed(to):
         return respond("That recipient isn't on the allowed list.", "send_email")
     if not trusted:
         expected = os.getenv("APP_PASSCODE", "")
         if not expected:
+            hint = " Use Sign in with Google below." if os.getenv("GOOGLE_CLIENT_ID") else ""
             return respond(
-                "Email is disabled on this website until an access passcode is set.", "send_email"
+                "Email is disabled on this website until you sign in." + hint, "send_email"
             )
         now = time.time()
         _attempts[:] = [t for t in _attempts if now - t < 3600]
@@ -55,9 +79,10 @@ def _confirm_email(pending, passcode, trusted):
         _attempts.append(now)
         if not hmac.compare_digest(str(passcode or "").encode(), expected.encode()):
             return respond(
-                "Wrong or missing passcode. Enter it in Settings, then ask again.", "send_email"
+                "Please sign in with Google, or enter the passcode in Settings, then ask again.",
+                "send_email",
             )
-    _, message = email_skill.send_email(to, subject or "Message from Nova", body)
+    _, message = email_skill.send_email(to, subject, body)
     return respond(message, "send_email")
 
 
@@ -126,7 +151,14 @@ def _custom(text):
 
 
 def handle(
-    text, timezone="Asia/Kolkata", pending=None, passcode="", history=(), trusted=False, _depth=0
+    text,
+    timezone="Asia/Kolkata",
+    pending=None,
+    passcode="",
+    history=(),
+    trusted=False,
+    google_token="",
+    _depth=0,
 ):
     text = (text or "").strip()[:500]
     if pending and pending.get("stage") in ("need_to", "need_body"):
@@ -149,7 +181,7 @@ def handle(
     if pending:
         answer = _answer(text)
         if answer == "yes":
-            return _confirm_email(pending, passcode, trusted)
+            return _confirm_email(pending, passcode, trusted, google_token)
         if answer == "no":
             return respond("Okay, I cancelled the email.", "send_email")
         if len(text.split()) <= 3 and not parse(text)[0] in ("greet",):
@@ -173,7 +205,9 @@ def handle(
                 {"type": "open_url", "url": target},
             )
         if action == "run_skill":
-            return handle(target, timezone, None, passcode, history, trusted, _depth + 1)
+            return handle(
+                target, timezone, None, passcode, history, trusted, google_token, _depth + 1
+            )
         return respond("That custom command is not configured correctly.", "custom")
 
     intent, slots = parse(text)

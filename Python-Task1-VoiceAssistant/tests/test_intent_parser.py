@@ -101,3 +101,16 @@ def test_durations():
 )
 def test_nltk_fallback(phrase, intent):
     assert parse(phrase)[0] == intent
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Write an email to ds3389144@gmail.com saying how are you in text",
+        "write an email to PSA 93144 at the rate gmail.com saying hi, how are you in Texas",
+        "send an email to test saying thank you",
+        "email test saying please cancel my reminders",
+    ],
+)
+def test_email_body_not_hijacked(phrase):
+    assert parse(phrase)[0] == "send_email"
