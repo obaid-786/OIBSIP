@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 
 import ChatHeader from '../components/ChatHeader.jsx'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
+import MembersPanel from '../components/MembersPanel.jsx'
 import MessageInput from '../components/MessageInput.jsx'
 import MessageList from '../components/MessageList.jsx'
 import RoomModal from '../components/RoomModal.jsx'
@@ -24,14 +25,26 @@ export default function Chat() {
   const [loadingMessages, setLoadingMessages] = useState(false)
   const [loadingRooms, setLoadingRooms] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
+  const [membersOpen, setMembersOpen] = useState(false)
+  const [membersVersion, setMembersVersion] = useState(0)
+  const [notice, setNotice] = useState('')
 
   const currentRoomIdRef = useRef(null)
   useEffect(() => {
     currentRoomIdRef.current = currentRoom?.id ?? null
   }, [currentRoom])
 
-  // Loads the user's rooms. It never opens a room by itself: it only
-  // refreshes the open room's data (or closes it if you left that room).
+  // Small auto-dismissing banner for events (requests, approvals, kicks...)
+  const noticeTimer = useRef(null)
+  const notify = useCallback((text) => {
+    setNotice(text)
+    clearTimeout(noticeTimer.current)
+    noticeTimer.current = setTimeout(() => setNotice(''), 5000)
+  }, [])
+  useEffect(() => () => clearTimeout(noticeTimer.current), [])
+
+  // Loads the rooms you belong to. It never opens a room by itself: it only
+  // refreshes the open room's data (or closes it if you are no longer a member).
   const loadRooms = useCallback(async () => {
     try {
       const res = await api.get('/api/rooms')
@@ -51,6 +64,11 @@ export default function Chat() {
   useEffect(() => {
     loadRooms()
   }, [loadRooms])
+
+  // Close the members panel when there is no open room
+  useEffect(() => {
+    if (!currentRoom) setMembersOpen(false)
+  }, [currentRoom])
 
   // Join the Socket.IO group for the active room (and re-join on reconnect)
   useEffect(() => {
@@ -116,6 +134,56 @@ export default function Chat() {
     return () => socket.off('new_message', onNewMessage)
   }, [socket, user?.id])
 
+  // Listen for admin / membership events
+  useEffect(() => {
+    if (!socket) return
+    const bump = () => setMembersVersion((v) => v + 1)
+
+    const onJoinRequest = (d) => {
+      notify(`${d.user.username} asked to join #${d.room_name}`)
+      loadRooms()
+      bump()
+    }
+    const onApproved = (d) => {
+      notify(`You were approved to join #${d.room.name}`)
+      loadRooms()
+    }
+    const onRejected = (d) => {
+      notify(`Your request to join #${d.room_name} was declined`)
+    }
+    const onRemoved = (d) => {
+      notify(`You were removed from #${d.room_name}`)
+      loadRooms()
+    }
+    const onDeleted = (d) => {
+      notify(`#${d.room_name} was deleted by its admin`)
+      loadRooms()
+    }
+    const onMembersChanged = () => {
+      loadRooms()
+      bump()
+    }
+
+    socket.on('join_request', onJoinRequest)
+    socket.on('request_approved', onApproved)
+    socket.on('request_rejected', onRejected)
+    socket.on('removed_from_room', onRemoved)
+    socket.on('room_deleted', onDeleted)
+    socket.on('members_changed', onMembersChanged)
+    socket.on('user_joined', bump)
+    socket.on('user_left', bump)
+    return () => {
+      socket.off('join_request', onJoinRequest)
+      socket.off('request_approved', onApproved)
+      socket.off('request_rejected', onRejected)
+      socket.off('removed_from_room', onRemoved)
+      socket.off('room_deleted', onDeleted)
+      socket.off('members_changed', onMembersChanged)
+      socket.off('user_joined', bump)
+      socket.off('user_left', bump)
+    }
+  }, [socket, loadRooms, notify])
+
   // Request notification permission on the first user interaction
   useEffect(() => {
     if (
@@ -142,6 +210,26 @@ export default function Chat() {
     setCurrentRoom(room)
   }
 
+  const handleRoomRequested = (room) => {
+    notify(`Request sent to join #${room.name}. Waiting for the admin to approve.`)
+    setModalOpen(false)
+  }
+
+  const handleDeleteRoom = async () => {
+    if (!currentRoom?.is_admin) return
+    const ok = window.confirm(
+      `Delete #${currentRoom.name}? All its messages and members will be removed. This cannot be undone.`,
+    )
+    if (!ok) return
+    try {
+      await api.delete(`/api/rooms/${currentRoom.id}`)
+      setCurrentRoom(null)
+      await loadRooms()
+    } catch (err) {
+      notify(err.response?.data?.error || 'Failed to delete room')
+    }
+  }
+
   const handleLogout = async () => {
     await logout()
     navigate('/login', { replace: true })
@@ -163,10 +251,21 @@ export default function Chat() {
         />
       </div>
 
-      <main className="flex-1 flex flex-col min-w-0">
+      <main className="flex-1 flex flex-col min-w-0 relative">
+        {notice && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[90%] px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-slate-100 shadow-lg">
+            {notice}
+          </div>
+        )}
+
         {currentRoom ? (
           <>
-            <ChatHeader room={currentRoom} connected={connected} />
+            <ChatHeader
+              room={currentRoom}
+              connected={connected}
+              onOpenMembers={() => setMembersOpen(true)}
+              onDeleteRoom={handleDeleteRoom}
+            />
             <MessageList
               messages={messages}
               loading={loadingMessages}
@@ -188,6 +287,16 @@ export default function Chat() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         onJoined={handleRoomJoined}
+        onRequested={handleRoomRequested}
+      />
+
+      <MembersPanel
+        open={membersOpen}
+        room={currentRoom}
+        currentUserId={user.id}
+        refreshKey={membersVersion}
+        onClose={() => setMembersOpen(false)}
+        onChanged={loadRooms}
       />
     </div>
   )
@@ -206,8 +315,8 @@ function EmptyState({ rooms, onSelectRoom, onCreate }) {
       </h2>
       <p className="text-sm text-slate-500 mt-1 max-w-sm">
         {hasRooms
-          ? 'Pick a room, or create or join a new one.'
-          : 'Create a room or join an existing one to start chatting with others in real time.'}
+          ? 'Pick a room, or create a new one or request to join one.'
+          : 'Create a room, or request to join an existing one. The room admin approves requests.'}
       </p>
 
       {/* The sidebar is hidden on mobile, so list the rooms here instead */}

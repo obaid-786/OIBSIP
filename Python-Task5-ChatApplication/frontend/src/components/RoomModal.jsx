@@ -1,9 +1,9 @@
-import { Check, Hash, Plus, X } from 'lucide-react'
+import { Check, Clock, Hash, Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import api from '../services/api'
 
-export default function RoomModal({ open, onClose, onJoined }) {
+export default function RoomModal({ open, onClose, onJoined, onRequested }) {
   const [tab, setTab] = useState('create')
   const [rooms, setRooms] = useState([])
   const [name, setName] = useState('')
@@ -53,15 +53,22 @@ export default function RoomModal({ open, onClose, onJoined }) {
     }
   }
 
-  const join = async (room) => {
+  // Joining now sends a request that the room admin must approve.
+  const requestJoin = async (room) => {
     setError('')
     setBusy(true)
     try {
       const res = await api.post(`/api/rooms/${room.id}/join`)
-      onJoined(res.data.room)
-      onClose()
+      const updated = res.data.room
+      if (updated.my_status === 'approved') {
+        onJoined(updated)
+        onClose()
+      } else {
+        await load()
+        onRequested?.(updated)
+      }
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to join room')
+      setError(err.response?.data?.error || 'Failed to send join request')
     } finally {
       setBusy(false)
     }
@@ -116,6 +123,9 @@ export default function RoomModal({ open, onClose, onJoined }) {
                 maxLength={64}
                 className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
               />
+              <p className="text-[11px] text-slate-500">
+                You will be the admin of this room and approve who can join.
+              </p>
               {error && <p className="text-xs text-rose-400">{error}</p>}
               <button
                 type="submit"
@@ -150,13 +160,17 @@ export default function RoomModal({ open, onClose, onJoined }) {
                     <span className="text-xs text-emerald-400 flex items-center gap-1 shrink-0">
                       <Check className="w-3.5 h-3.5" /> Joined
                     </span>
+                  ) : r.my_status === 'pending' ? (
+                    <span className="text-xs text-amber-300 flex items-center gap-1 shrink-0">
+                      <Clock className="w-3.5 h-3.5" /> Requested
+                    </span>
                   ) : (
                     <button
-                      onClick={() => join(r)}
+                      onClick={() => requestJoin(r)}
                       disabled={busy}
-                      className="text-xs px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-60 transition"
+                      className="text-xs px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-60 transition shrink-0"
                     >
-                      Join
+                      Request to join
                     </button>
                   )}
                 </div>
