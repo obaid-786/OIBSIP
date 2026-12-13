@@ -16,11 +16,23 @@ log = logging.getLogger("assistant")
 ADDRESS = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$")
 
 
+FOUND = re.compile(r"[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+", re.I)
+
+
 def resolve_recipient(spoken):
-    """Accept a contact name from config.json or a spoken/typed address."""
+    """Accept a contact name, a spoken address, or an address inside a longer phrase."""
+    spoken = (spoken or "").strip()
     contacts = {k.lower(): v for k, v in CONFIG.get("contacts", {}).items()}
-    address = contacts.get(spoken.lower().strip()) or spoken_to_email(spoken)
-    return address.lower() if ADDRESS.match(address.lower()) else None
+    candidates = [contacts.get(spoken.lower().strip(" .,?!"))]
+    found = FOUND.search(spoken)
+    if found:  # a typed or clearly recognised address wins over word-by-word conversion
+        candidates.append(found.group(0))
+    else:
+        candidates.append(spoken_to_email(spoken).strip(".,?!;:'\""))
+    for candidate in candidates:
+        if candidate and ADDRESS.match(candidate.lower()):
+            return candidate.lower()
+    return None
 
 
 def allowed(address):
