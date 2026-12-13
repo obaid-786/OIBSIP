@@ -6,6 +6,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 db = SQLAlchemy()
 
+# Membership roles / statuses
+ROLE_ADMIN = "admin"
+ROLE_MEMBER = "member"
+STATUS_APPROVED = "approved"
+STATUS_PENDING = "pending"
+
 
 def _iso(dt: datetime) -> str:
     if dt is None:
@@ -49,6 +55,9 @@ class Room(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    created_by = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
     members = db.relationship(
@@ -68,6 +77,17 @@ class RoomMember(db.Model):
     )
     room_id = db.Column(
         db.Integer, db.ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False
+    )
+    # "admin" (room creator) or "member"
+    role = db.Column(
+        db.String(16), nullable=False, default=ROLE_MEMBER, server_default=ROLE_MEMBER
+    )
+    # "pending" (asked to join, waiting for admin) or "approved" (full member)
+    status = db.Column(
+        db.String(16),
+        nullable=False,
+        default=STATUS_APPROVED,
+        server_default=STATUS_APPROVED,
     )
     joined_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 

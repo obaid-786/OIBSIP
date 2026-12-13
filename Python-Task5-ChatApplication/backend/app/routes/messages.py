@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, session
 
-from ..models import Message, RoomMember
+from ..models import STATUS_APPROVED, Message, RoomMember
 
 
 messages_bp = Blueprint("messages", __name__)
@@ -13,7 +13,7 @@ def get_messages(room_id: int):
         return jsonify({"error": "Unauthorized"}), 401
 
     membership = RoomMember.query.filter_by(user_id=uid, room_id=room_id).first()
-    if not membership:
+    if not membership or membership.status != STATUS_APPROVED:
         return jsonify({"error": "You are not a member of this room"}), 403
 
     msgs = (
