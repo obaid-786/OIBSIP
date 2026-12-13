@@ -59,6 +59,7 @@ async function ask(text) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         text, pending, history, passcode: $("passcode").value,
+        google_token: pending && googleValid() ? googleToken : "",
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
     });
@@ -132,3 +133,62 @@ $("form").onsubmit = (event) => {
   const text = $("text").value.trim();
   if (text && !busy) { $("text").value = ""; ask(text); }
 };
+
+// ---- Google sign-in: a short-lived token kept only in memory, never saved ----
+const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
+const SCOPES = GMAIL_SCOPE + " https://www.googleapis.com/auth/userinfo.email";
+let googleToken = "", googleExpiry = 0, tokenClient = null;
+
+function googleValid() { return googleToken && Date.now() < googleExpiry; }
+
+function googleStatus() {
+  $("google-status").textContent = googleValid()
+    ? "Signed in as " + (googleStatus.email || "your Google account") + " (tap to sign out)"
+    : "";
+  $("google-signin").textContent = googleValid()
+    ? "Sign out of Google" : "Sign in with Google to send email";
+}
+
+function googleSignOut() {
+  try { if (googleToken) google.accounts.oauth2.revoke(googleToken, () => {}); } catch {}
+  googleToken = ""; googleExpiry = 0; googleStatus.email = "";
+  googleStatus();
+}
+
+async function googleReady(clientId) {
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: clientId,
+    scope: SCOPES,
+    callback: async (response) => {
+      if (response.error) {
+        add("Google sign-in did not finish (" + response.error + ").", "nova");
+        return;
+      }
+      if (!google.accounts.oauth2.hasGrantedAllScopes(response, GMAIL_SCOPE)) {
+        add("Please tick the permission to send email, then sign in again.", "nova");
+        return;
+      }
+      googleToken = response.access_token;
+      googleExpiry = Date.now() + (Number(response.expires_in) - 60) * 1000;
+      try {
+        const info = await fetch("https://www.googleapis.com/oauth2/v3/userinfo",
+          { headers: { Authorization: "Bearer " + googleToken } });
+        googleStatus.email = (await info.json()).email || "";
+      } catch {}
+      googleStatus();
+      add("Signed in. Say: email NAME at example dot com saying hello.", "nova");
+    },
+  });
+  $("google-signin").onclick = () =>
+    googleValid() ? googleSignOut() : tokenClient.requestAccessToken();
+  setInterval(googleStatus, 30000);
+}
+
+(async function initGoogle() {
+  let clientId = "";
+  try { clientId = (await (await fetch("/api/config")).json()).google_client_id; } catch {}
+  if (!clientId) return;
+  $("google-box").hidden = false;
+  const wait = () => (window.google?.accounts?.oauth2 ? googleReady(clientId) : setTimeout(wait, 300));
+  wait();
+})();

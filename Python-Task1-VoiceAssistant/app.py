@@ -13,7 +13,7 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("assistant")
 
-app = Flask(__name__, static_folder="static")
+app = Flask(__name__, static_folder="public", static_url_path="")
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 _hits = defaultdict(list)
@@ -30,7 +30,13 @@ def too_many(ip, limit=30, window=60):
 
 @app.get("/")
 def index():
-    return send_from_directory("static", "index.html")
+    return send_from_directory("public", "index.html")
+
+
+@app.get("/api/config")
+def public_config():
+    """Only public values: the Google client ID is safe to expose to the browser."""
+    return jsonify(google_client_id=os.getenv("GOOGLE_CLIENT_ID", ""))
 
 
 @app.get("/health")
@@ -53,6 +59,7 @@ def ask():
             timezone=str(data.get("timezone") or "Asia/Kolkata"),
             pending=pending if isinstance(pending, dict) else None,
             passcode=str(data.get("passcode") or ""),
+            google_token=str(data.get("google_token") or "")[:4096],
             history=history if isinstance(history, list) else [],
         )
     except Exception as exc:  # last-resort guard; log the type only, never the transcript
